@@ -11,6 +11,42 @@ LocationTypes = [
     'FL',
 ]
 
+def replace_strings(input_string: str):
+    if input_string is None:
+        return ''
+    output_string = input_string
+    replace_list2 = (
+        'und', 'Startplatz', 'start', 'Start', 'Landung', 'landung', 'Schleppgelände', 'Schleppstrecke', 'Landeplatz',
+        'für', 'e.V.', 'e. V.', 'HG', 'GS'
+    )
+    replace_list = {
+        'Ost': 'O',
+        'ost': 'O',
+        'West': 'W',
+        'west': 'W',
+        'Süd': 'S',
+        'süd': 'S',
+        'Nord': 'N',
+        'nord': 'N',
+        'ü': 'ue',
+        'ä': 'ae',
+        'ö': 'oe',
+        'Ä': 'Ae',
+        'Ö': 'Oe',
+        'Ü': 'Ue',
+        'ß': 'ss',
+    }
+    for old in replace_list2:
+        output_string = output_string.replace(old, '')
+    for old, new in replace_list.items():
+        output_string = output_string.replace(old, new)
+
+    output_string = ''.join(e for e in output_string if e.isalnum() or e == ' ')
+    while '  ' in output_string:
+        output_string = output_string.replace('  ', ' ')
+    output_string = output_string.strip()
+    output_string = output_string.replace(' ', '_')
+    return output_string
 
 class FlyingSite(object):
     def __init__(self, FlyingSiteXML: ET.Element, LocationXML: ET.Element):
@@ -20,41 +56,28 @@ class FlyingSite(object):
         self.coordinates = LocationXML.find('CoordinatesText').text
         self.N, self.E = [elm.replace('°',' ').replace('"','').replace('\'',' ') for elm in self.coordinates.split('" ')]
         self.altitude = int(LocationXML.find('Altitude').text)
-        self.HG = bool(LocationXML.find('Hanggliding').text)
-        self.PG = bool(LocationXML.find('Paragliding').text)
-        self.name = LocationXML.find('LocationName').text
-        for string in '()-/,"':
-            self.name = self.name.replace(string, '')
-        replace_list2 = ('und', 'start', 'Start', 'Landung', 'landung', 'Schleppgelände', 'Schleppstrecke', 'Landeplatz',
-                         )
-        replace_list = {
-            'Ost': 'O',
-            'ost':'O',
-            'West': 'W',
-            'west': 'W',
-            'Süd': 'S',
-            'süd': 'S',
-            'Nord': 'N',
-            'nord': 'N',
-            'ü': 'ue',
-            'ä': 'ae',
-            'ö': 'oe',
-            'Ä': 'Ae',
-            'Ö': 'Oe',
-            'Ü': 'Ue',
-        }
-        for old in replace_list2:
-            self.name = self.name.replace(old, '')
-        for old, new in replace_list.items():
-            self.name = self.name.replace(old, new)
-        while '  ' in self.name:
-            self.name = self.name.replace('  ', ' ')
-        self.name =self.name.replace(' ', '_')
-        self.Holder = FlyingSiteXML.find('DECertificationHolder').text
+        self.HG = LocationXML.find('Hanggliding').text == 'true'
+        self.PG = LocationXML.find('Paragliding').text == 'true'
+        self.HGPG = ''
+        if self.HG != self.PG:
+            if self.HG:
+                self.HGPG = 'HG_'
+            else:
+                self.HGPG = 'PG_'
+        self.name = replace_strings(LocationXML.find('LocationName').text)
+        self.Municipality = replace_strings(LocationXML.find('Municipality').text)
+        self.Holder = replace_strings(FlyingSiteXML.find('DECertificationHolder').text)
+        self.SiteName = replace_strings(FlyingSiteXML.find('SiteName').text)
         self.Contact = FlyingSiteXML.find('SiteContact').text
+        self.region = replace_strings(LocationXML.find('Region').text)
+        if self.name == '':
+            if self.Municipality == '':
+                self.name = self.SiteName
+            else:
+                self.name = self.Municipality
         pass
     def __str__(self):
-        return_str = f'{LocationTypes[self.LocationType-1]}_{self.name}   {self.N}    {self.E}   {self.altitude}  Test'
+        return_str = f'{LocationTypes[self.LocationType-1]}_{self.HGPG}{self.name}   {self.N}    {self.E}   {self.altitude}  {self.SiteName}'
         return return_str
 
 
@@ -146,4 +169,16 @@ if __name__ == '__main__':
     print('\n'.join(regions))
     for ii, loc_dat in enumerate(location_data):
         print(LocationTypes[ii], len(loc_dat))
+        for region in regions:
+            filename = f'DHV_{NAT_ISO}_{LocationTypes[ii]}_{region}.wpt'
+            region_loc_str = ['$FormatGEO']
+            for location in loc_dat:
+                if region == location.region:
+                    region_loc_str.append(str(location))
+            if len(region_loc_str) > 1:
+                with open(filename, 'w+') as f:
+                    f.write('\n'.join(region_loc_str))
+
+
+
 
